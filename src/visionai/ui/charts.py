@@ -20,7 +20,7 @@ def probabilities(top: list[dict[str, Any]], threshold: float) -> alt.LayerChart
     frame = pd.DataFrame(top).rename(columns={"label": "class"})
     order = frame["class"].tolist()
     base = alt.Chart(frame).encode(
-        y=alt.Y("class:N", sort=order, title=None),
+        y=alt.Y("class:N", sort=order, title=None, axis=alt.Axis(labelOverlap=False)),
         x=alt.X("probability:Q", scale=alt.Scale(domain=[0, 1]), title="Calibrated probability"),
         tooltip=[alt.Tooltip("class:N"), alt.Tooltip("probability:Q", format=".3f")],
     )
@@ -33,14 +33,16 @@ def probabilities(top: list[dict[str, Any]], threshold: float) -> alt.LayerChart
         .mark_rule(color=MUTED, strokeDash=[4, 3])
         .encode(x="threshold:Q", tooltip=[alt.Tooltip("threshold:Q", title="Confidence threshold")])
     )
-    chart: alt.LayerChart = (bars + labels + rule).properties(height=max(80, 30 * len(frame)))
+    chart: alt.LayerChart = (bars + labels + rule).properties(height=40 * len(frame))
     return chart
 
 
 def per_class_f1(rows: list[dict[str, Any]]) -> alt.LayerChart:
     frame = pd.DataFrame(rows)
     base = alt.Chart(frame).encode(
-        y=alt.Y("class:N", sort="-x", title=None),
+        y=alt.Y(
+            "class:N", sort="-x", title=None, axis=alt.Axis(labelOverlap=False, labelLimit=180)
+        ),
         x=alt.X("f1:Q", scale=alt.Scale(domain=[0, 1]), title="F1 on the test split"),
         tooltip=[
             alt.Tooltip("class:N"),
@@ -75,8 +77,18 @@ def confusion(matrix: list[list[int]], classes: list[str]) -> alt.LayerChart:
             )
     frame = pd.DataFrame(records)
     base = alt.Chart(frame).encode(
-        x=alt.X("predicted:N", sort=classes, title="Predicted", axis=alt.Axis(labelAngle=-40)),
-        y=alt.Y("true:N", sort=classes, title="True class"),
+        x=alt.X(
+            "predicted:N",
+            sort=classes,
+            title="Predicted",
+            axis=alt.Axis(labelAngle=-35, labelOverlap=False, labelLimit=180),
+        ),
+        y=alt.Y(
+            "true:N",
+            sort=classes,
+            title="True class",
+            axis=alt.Axis(labelOverlap=False, labelLimit=180),
+        ),
         tooltip=[
             alt.Tooltip("true:N"),
             alt.Tooltip("predicted:N"),
@@ -93,5 +105,5 @@ def confusion(matrix: list[list[int]], classes: list[str]) -> alt.LayerChart:
         text=alt.condition("datum.count > 0", alt.Text("count:Q"), alt.value("")),
         color=alt.condition("datum.share > 0.5", alt.value("white"), alt.value(TEXT)),
     )
-    chart: alt.LayerChart = (cells + text).properties(height=420)
+    chart: alt.LayerChart = (cells + text).properties(height=520)
     return chart

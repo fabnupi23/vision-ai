@@ -29,7 +29,7 @@ def settle(page: Page) -> None:
 
 
 def choose(page: Page, label: str, option: str) -> None:
-    page.get_by_label(label).click()
+    page.get_by_role("combobox", name=label).click()
     page.get_by_role("option", name=option, exact=True).click()
     settle(page)
 
@@ -42,7 +42,9 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel=args.channel)
-        page = browser.new_page(viewport={"width": 1440, "height": 1000}, locale="en-US")
+        # Streamlit scrolls inside its own container, so `full_page` cannot reach content
+        # below the fold: each shot sets a viewport tall enough for its page instead.
+        page = browser.new_page(viewport={"width": 1440, "height": 1060}, locale="en-US")
         page.goto(args.url)
         settle(page)
 
@@ -52,6 +54,7 @@ def main() -> None:
         choose(page, "Sample", "River")
         page.screenshot(path=OUT / "classify-river.png", full_page=True)
 
+        page.set_viewport_size({"width": 1440, "height": 1560})
         page.get_by_text("Compare models", exact=True).click()
         settle(page)
         page.screenshot(path=OUT / "compare-models.png", full_page=True)

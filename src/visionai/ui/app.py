@@ -171,16 +171,13 @@ def page_models(models: list[dict[str, Any]]) -> None:
     if "per_class" not in evaluation:
         st.info("This bundle has no per-class evaluation.")
         return
-    left, right = st.columns(2)
-    with left:
-        st.subheader("F1 per class")
-        st.altair_chart(charts.per_class_f1(evaluation["per_class"]), width="stretch")
-    with right:
-        st.subheader("Confusion matrix")
-        st.altair_chart(
-            charts.confusion(evaluation["confusion_matrix"], model["classes"]),
-            width="stretch",
-        )
+    st.subheader("F1 per class")
+    st.altair_chart(charts.per_class_f1(evaluation["per_class"]), width="stretch")
+    st.subheader("Confusion matrix")
+    st.caption("Rows are true classes; colour is the share of each true class.")
+    st.altair_chart(
+        charts.confusion(evaluation["confusion_matrix"], model["classes"]), width="stretch"
+    )
     with st.expander("Table view"):
         st.dataframe(pd.DataFrame(evaluation["per_class"]), hide_index=True)
 

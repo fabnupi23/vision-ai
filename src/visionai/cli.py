@@ -195,6 +195,8 @@ def ui_command(host: str, port: int) -> list[str]:
         str(port),
         "--server.headless",
         "true",
+        "--client.toolbarMode",
+        "minimal",
         "--browser.gatherUsageStats",
         "false",
     ]
