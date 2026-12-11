@@ -136,6 +136,7 @@ def fit_baseline(data: SplitData, config: TrainConfig) -> tuple[LinearClassifier
     from sklearn.linear_model import LogisticRegression
     from sklearn.preprocessing import StandardScaler
 
+    started = time.perf_counter()
     train, y_train = _subsample(data.train, data.y_train, config.max_train, config.seed)
     X_train = batch_features(list(train))
     X_val = batch_features(list(data.val))
@@ -162,6 +163,7 @@ def fit_baseline(data: SplitData, config: TrainConfig) -> tuple[LinearClassifier
     return LinearClassifier(linear), {
         "history": history,
         "alpha": chosen_alpha,
+        "train_seconds": time.perf_counter() - started,
         "parameters": linear.coef.size + linear.intercept.size,
     }
 
