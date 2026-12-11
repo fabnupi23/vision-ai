@@ -66,7 +66,8 @@ flowchart LR
 Five design decisions carry the project:
 
 1. **Train in PyTorch, serve with ONNX Runtime.** The serving image has no PyTorch at all; a
-   test and the Docker smoke test both enforce it.
+   test and the Docker smoke test both enforce it. Measured in CI, the serving image (API + UI)
+   is 1.24 GB against 2.27 GB for the training image.
 2. **One preprocessing path.** The same OpenCV crop, resize and normalise code runs in
    training and serving, and its parameters travel inside the model bundle. Training/serving
    skew is a classic silent failure.

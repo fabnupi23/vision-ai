@@ -91,4 +91,6 @@ start-up rather than on the first request.
 | `api` | `vision-ai` (no PyTorch) | Read-only filesystem, `models` volume mounted read-only, port 8000 on 127.0.0.1 |
 | `ui` | `vision-ai` | Streamlit on 127.0.0.1:8501, calls the API with its own key |
 
-All containers run as UID 10001 with `no-new-privileges`.
+All containers run as UID 10001 with `no-new-privileges`. Image sizes reported by the CI
+smoke test: `vision-ai` 1.24 GB (FastAPI, Streamlit, OpenCV, ONNX Runtime), `vision-ai-trainer`
+2.27 GB (adds CPU PyTorch and torchvision).
