@@ -1,0 +1,117 @@
+[build-system]
+requires = ["setuptools>=84.1", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vision-ai"
+version = "1.0.0"
+description = "Land-use classification of Sentinel-2 satellite images: OpenCV preprocessing, PyTorch training, ONNX Runtime serving behind a FastAPI service and a Streamlit interface."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Fabián Núñez" }]
+requires-python = ">=3.12"
+keywords = ["computer-vision", "image-classification", "remote-sensing", "eurosat", "pytorch", "onnx"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
+# Serving core: decoding, preprocessing and ONNX inference. No PyTorch.
+dependencies = [
+    "numpy>=2.3",
+    "opencv-python-headless>=4.12",
+    "onnxruntime>=1.23",
+    "pydantic>=2.12",
+    "pydantic-settings>=2.11",
+]
+
+[project.optional-dependencies]
+api = [
+    "fastapi>=0.120,<1",
+    "uvicorn[standard]>=0.38",
+    "python-multipart>=0.0.20",
+]
+ui = [
+    "streamlit>=1.50",
+    "httpx>=0.28",
+]
+train = [
+    # CPU builds: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+    "torch>=2.9,<3",
+    "torchvision>=0.24",
+    "onnx>=1.19",
+    "onnxscript>=0.5",
+    "scikit-learn>=1.10,<2",  # LogisticRegression(alpha=...)
+]
+dev = [
+    "vision-ai[api,ui,train]",
+    "pytest>=8.4",
+    "pytest-cov>=7",
+    "ruff>=0.14",
+    "mypy>=1.18",
+    "pandas-stubs>=2.3",
+    "pip-audit>=2.9",
+]
+
+[project.scripts]
+visionai = "visionai.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+visionai = ["py.typed", "ui/samples/*.jpg", "ui/samples/*.md"]
+
+# ------------------------------------------------------------------ pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+filterwarnings = [
+    "error::DeprecationWarning:visionai.*",
+    "ignore:Using `httpx` with `starlette.testclient`",
+]
+
+[tool.coverage.run]
+source = ["src/visionai"]  # a path, not a package: Streamlit runs the UI as __main__
+branch = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
+exclude_lines = ["pragma: no cover", "if __name__ == .__main__.:", "if TYPE_CHECKING:"]
+
+# -------------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "N", "S", "RUF", "C4", "PT", "NPY"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S311", "N806"]
+# Conventional ML names: X for feature matrices.
+"src/visionai/models/**" = ["N803", "N806"]
+"src/visionai/training.py" = ["N803", "N806"]
+
+# -------------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "src"
+packages = ["visionai"]
+strict = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["sklearn.*", "torchvision.*", "onnxruntime.*", "onnx.*", "cv2.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["tests.*"]
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false

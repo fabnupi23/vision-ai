@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+/.venv/
+/venv/
+
+# Tooling caches and reports
+/.pytest_cache/
+/.mypy_cache/
+/.ruff_cache/
+/.coverage
+/.coverage.*
+/coverage.xml
+/htmlcov/
+
+# Data, experiment outputs and trained models: regenerated, never committed.
+# (EuroSAT is downloaded on demand and verified; models are rebuilt by `visionai train`.)
+/data/
+/runs/
+/models/
+
+# Secrets
+.env
+.env.*
+!.env.example
+!.env.docker.example
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
