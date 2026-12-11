@@ -41,6 +41,7 @@ train = [
     # CPU builds: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
     "torch>=2.9,<3",
     "torchvision>=0.24",
+    "filelock>=4.3",  # torch dependency; older releases have known vulnerabilities
     "onnx>=1.19",
     "onnxscript>=0.5",
     "scikit-learn>=1.10,<2",  # LogisticRegression(alpha=...)
