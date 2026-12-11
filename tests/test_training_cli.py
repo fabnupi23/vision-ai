@@ -103,11 +103,35 @@ def test_leaderboard(trained: Trained, tmp_path: Path):
     scores = [r["macro_f1"] for r in rows]
     assert scores == sorted(scores, reverse=True)
     table = markdown(rows)
-    assert table.count("\n") == len(rows) + 2
+    assert sum(line.startswith("| synthetic-") for line in table.splitlines()) == len(rows)
     assert "synthetic-baseline" in table
     json_path, md_path = write_leaderboard(trained.runs_dir, tmp_path / "results")
     assert len(json.loads(json_path.read_text())) == 3
     assert md_path.read_text(encoding="utf-8") == table
+
+
+def test_leaderboard_marks_fallback_thresholds():
+    row = {
+        "name": "m",
+        "parameters": None,
+        "accuracy": 0.8,
+        "macro_f1": 0.8,
+        "ece_before_calibration": 0.02,
+        "ece": 0.03,
+        "coverage": 0.15,
+        "confidence_threshold": 0.99,
+        "accuracy_on_accepted": 0.98,
+        "latency_p50_ms": 0.2,
+        "latency_p95_ms": 0.4,
+        "train_seconds": None,
+        "threshold_target_reached": False,
+    }
+    table = markdown([row])
+    assert "0.150 @ 0.99 *" in table
+    assert "0.99 fallback" in table
+    assert "| m | - |" in table
+    reached = markdown([row | {"threshold_target_reached": True}])
+    assert "fallback" not in reached
 
 
 # ------------------------------------------------------------------------ CLI

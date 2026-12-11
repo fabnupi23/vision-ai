@@ -26,6 +26,11 @@ def collect(runs_dir: Path) -> list[dict[str, Any]]:
                 "ece": test["ece"],
                 "temperature": report["temperature"],
                 "confidence_threshold": report["confidence_threshold"],
+                # False: no threshold reached the target on validation; 0.99 is the fallback.
+                "threshold_target_reached": report["validation"]["selective"][
+                    "accuracy_on_accepted"
+                ]
+                >= report["config"]["target_precision"],
                 "coverage": test["selective"]["coverage"],
                 "accuracy_on_accepted": test["selective"]["accuracy_on_accepted"],
                 "latency_p50_ms": report["latency"]["single_p50_ms"],
@@ -53,11 +58,18 @@ def markdown(rows: list[dict[str, Any]]) -> str:
         lines.append(
             f"| {row['name']} | {_fmt(row['parameters'], ',')} | {row['accuracy']:.4f} "
             f"| {row['macro_f1']:.4f} | {row['ece_before_calibration']:.4f} → {row['ece']:.4f} "
-            f"| {row['coverage']:.3f} @ {row['confidence_threshold']:.2f} "
+            f"| {row['coverage']:.3f} @ {row['confidence_threshold']:.2f}"
+            f"{'' if row['threshold_target_reached'] else ' *'} "
             f"| {row['accuracy_on_accepted']:.4f} "
             f"| {row['latency_p50_ms']:.2f} / {row['latency_p95_ms']:.2f} "
             f"| {_fmt(row['train_seconds'], '.0f')} |"
         )
+    if not all(row["threshold_target_reached"] for row in rows):
+        lines += [
+            "",
+            "\\* No confidence threshold reached the precision target on the validation split; "
+            "the threshold is the 0.99 fallback.",
+        ]
     return "\n".join(lines) + "\n"
 
 
