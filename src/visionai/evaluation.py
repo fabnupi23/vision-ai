@@ -8,8 +8,10 @@
   validation split by minimising the negative log-likelihood. It changes the probabilities,
   never the predicted class.
 * The low-confidence threshold is chosen on the validation split too: the lowest confidence
-  above which validation accuracy reaches ``target_precision``. Test coverage and accuracy at
-  that threshold are then reported, never tuned on the test split.
+  above which validation accuracy reaches ``target_precision`` (0.99 by default: the target
+  must exceed the model's overall accuracy, or the threshold falls to 0 and nothing is ever
+  flagged). Test coverage and accuracy at that threshold are then reported, never tuned on
+  the test split.
 """
 
 from __future__ import annotations
@@ -104,7 +106,7 @@ def fit_temperature(logits: FloatArray, labels: IntArray) -> float:
 
 
 def choose_threshold(
-    probabilities: FloatArray, labels: IntArray, target_precision: float = 0.95
+    probabilities: FloatArray, labels: IntArray, target_precision: float = 0.99
 ) -> float:
     """Lowest confidence ``t`` (0.01 grid) at which predictions with confidence >= ``t``
     reach ``target_precision`` accuracy; 0.99 if no threshold reaches it."""

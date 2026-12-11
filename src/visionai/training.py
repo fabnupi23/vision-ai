@@ -56,7 +56,7 @@ class TrainConfig:
     seed: int = 42
     pretrained: bool = True
     threads: int = field(default_factory=lambda: max(1, (os.cpu_count() or 2) // 2))
-    target_precision: float = 0.95
+    target_precision: float = 0.99  # accuracy required above the low-confidence threshold
     max_train: int | None = None  # cap for quick experiments; None = whole split
 
 
