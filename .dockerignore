@@ -1,0 +1,9 @@
+# Build context: only what the images need (see Dockerfile COPY lines).
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!src/
+!scripts/train.sh
+**/__pycache__
+**/*.pyc

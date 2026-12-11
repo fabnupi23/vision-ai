@@ -1,0 +1,90 @@
+# Train -> serve -> explore, locally.
+#
+#   cp .env.docker.example .env      # then generate the keys as described inside
+#   docker compose up -d --build
+#
+# API: http://127.0.0.1:8000/docs   UI: http://127.0.0.1:8501
+# VISIONAI_DATASET=eurosat in .env trains on the real dataset (downloaded and verified).
+
+x-env: &env
+  VISIONAI_ENVIRONMENT: production
+  VISIONAI_LOG_JSON: "true"
+  VISIONAI_API_KEYS: ${VISIONAI_API_KEYS:?set VISIONAI_API_KEYS in .env}
+  VISIONAI_MODEL_SIGNING_KEY: ${VISIONAI_MODEL_SIGNING_KEY:?set VISIONAI_MODEL_SIGNING_KEY in .env}
+
+services:
+  trainer:
+    build:
+      context: .
+      target: trainer
+    image: vision-ai-trainer:local
+    # One-shot: trains and writes signed bundles to the shared volume, then exits.
+    environment:
+      <<: *env
+      VISIONAI_DATASET: ${VISIONAI_DATASET:-synthetic}
+    volumes:
+      - models:/app/models
+      - data:/app/data
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      target: serve
+    image: vision-ai:local
+    command: ["visionai", "serve", "--host", "0.0.0.0", "--port", "8000"]
+    environment: *env
+    depends_on:
+      trainer:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - models:/app/models:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+
+  ui:
+    build:
+      context: .
+      target: serve
+    image: vision-ai:local
+    command: ["visionai", "ui", "--host", "0.0.0.0", "--port", "8501"]
+    environment:
+      VISIONAI_LOG_JSON: "true"
+      VISIONAI_API_URL: http://api:8000
+      VISIONAI_UI_API_KEY: ${VISIONAI_UI_API_KEY:?set VISIONAI_UI_API_KEY in .env}
+      HOME: /tmp
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8501:8501"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  models:
+  data:

@@ -1,0 +1,147 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TORCH_VERSION: "2.15.0"
+  TORCHVISION_VERSION: "0.29.2"
+  TORCH_INDEX: https://download.pytorch.org/whl/cpu
+
+jobs:
+  quality:
+    name: Lint, types & dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      # The runner's preinstalled setuptools has known vulnerabilities: upgrade before auditing.
+      - run: python -m pip install --upgrade pip "setuptools>=84.1"
+      - run: pip install "torch==${TORCH_VERSION}" "torchvision==${TORCHVISION_VERSION}" --index-url "$TORCH_INDEX"
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy src
+      - name: Dependency vulnerability audit
+        run: pip-audit --skip-editable
+      - name: Audit PyTorch (the +cpu local builds are not on PyPI, so audit their public versions)
+        run: |
+          printf 'torch==%s\ntorchvision==%s\n' "$TORCH_VERSION" "$TORCHVISION_VERSION" > torch-requirements.txt
+          pip-audit --no-deps -r torch-requirements.txt
+
+  tests:
+    name: Tests & coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install --upgrade pip "setuptools>=84.1"
+      - run: pip install "torch==${TORCH_VERSION}" "torchvision==${TORCHVISION_VERSION}" --index-url "$TORCH_INDEX"
+      - run: pip install -e ".[dev]"
+      - name: Test suite (coverage gate in pyproject.toml)
+        run: pytest --cov=src/visionai --cov-report=term --cov-report=xml
+      - name: Training job end to end on the synthetic archive
+        env:
+          VISIONAI_DATA_DIR: ci-data
+          VISIONAI_MODELS_DIR: ci-models
+          VISIONAI_RUNS_DIR: ci-runs
+        run: |
+          set -eu
+          sh scripts/train.sh
+          visionai report --out-dir ci-results
+          grep -q "synthetic-baseline" ci-results/leaderboard.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage.xml
+
+  docker:
+    name: Docker images & compose smoke test
+    runs-on: ubuntu-latest
+    needs: [quality, tests]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Generate ephemeral keys
+        run: |
+          OPS=$(openssl rand -hex 24)
+          UI=$(openssl rand -hex 24)
+          SIGN=$(openssl rand -hex 32)
+          echo "::add-mask::$OPS"
+          echo "::add-mask::$UI"
+          echo "::add-mask::$SIGN"
+          echo "VISIONAI_API_KEYS=$OPS,$UI" >> "$GITHUB_ENV"
+          echo "VISIONAI_UI_API_KEY=$UI" >> "$GITHUB_ENV"
+          echo "VISIONAI_MODEL_SIGNING_KEY=$SIGN" >> "$GITHUB_ENV"
+          echo "OPS_KEY=$OPS" >> "$GITHUB_ENV"
+      - name: Build, train and start the stack
+        run: docker compose up -d --build --wait --wait-timeout 300 api ui
+      - name: Smoke test
+        run: |
+          set -eu
+          API=http://127.0.0.1:8000
+          AUTH="X-API-Key: $OPS_KEY"
+          test "$(docker compose ps -a trainer --format '{{.ExitCode}}')" = 0
+          curl -fsS $API/health | jq -e '.status == "ok"'
+          curl -fsS $API/ready | jq -e '.models == 2 and .failed == []'
+          # Authentication is enforced.
+          test "$(curl -s -o /dev/null -w '%{http_code}' $API/v1/models)" = 401
+          curl -fsS -H "$AUTH" $API/v1/models \
+            | jq -e 'map(.name) == ["synthetic-baseline", "synthetic-cnn"] and all(.signed)'
+          # Classify a synthetic water patch generated inside the serving image.
+          docker compose exec -T api python -c "
+          import sys, numpy as np
+          from visionai.data.synthetic import water
+          from visionai.images import encode_png
+          sys.stdout.buffer.write(encode_png(water(np.random.default_rng(123))))" > water.png
+          curl -fsS -H "$AUTH" -F "file=@water.png" "$API/v1/predict?model=synthetic-baseline" > predicted.json
+          jq -e '.prediction.label == "Water" and .image.format == "png"' predicted.json
+          curl -fsS -H "$AUTH" -F "file=@water.png" "$API/v1/explain?grid=4" \
+            | jq -e '(.grid | length) == 4 and (.overlay_png_base64 | length) > 100'
+          # Hostile input is refused with client errors.
+          printf 'GIF89a-not-an-image' > fake.gif
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "$AUTH" -F "file=@fake.gif" $API/v1/predict)" = 400
+          # Bodies over the limit (16 x 5 MiB + overhead) are refused before they are parsed.
+          head -c 90000000 /dev/zero > big.bin
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H "$AUTH" -F "file=@big.bin" $API/v1/predict)" = 413
+          # The serving image has no PyTorch; the training image does.
+          docker compose exec -T api python -c "import importlib.util as u, sys; sys.exit(u.find_spec('torch') is not None)"
+          docker compose run --rm --no-deps -T --entrypoint python trainer -c "import torch; print('torch', torch.__version__)"
+          docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep -E '^vision-ai'
+          # Containers run as the unprivileged user on a read-only filesystem.
+          test "$(docker compose exec -T api id -u)" = 10001
+          test "$(docker compose exec -T ui id -u)" = 10001
+          for path in /app/models/x /app/x; do
+            if docker compose exec -T api touch "$path" 2>/dev/null; then
+              echo "API container could write $path"; exit 1
+            fi
+          done
+          # The UI is up and reaches the API with its own key.
+          curl -fsS http://127.0.0.1:8501/_stcore/health | grep -q ok
+          docker compose exec -T ui python -c "
+          from visionai.config import Settings
+          from visionai.ui import client
+          names = [m['name'] for m in client.list_models(client.make_client(Settings()))]
+          assert names == ['synthetic-baseline', 'synthetic-cnn'], names"
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Tear down
+        if: always()
+        run: docker compose down -v
